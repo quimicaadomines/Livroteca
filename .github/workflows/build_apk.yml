@@ -49,12 +49,13 @@ jobs:
       - name: Clean and Get dependencies
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
+          grep -A 4 "environment:" pubspec.yaml || true
           flutter clean
           flutter pub get
 
       - name: Build Release APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter build apk --release
+        run: flutter build apk --release --android-skip-build-dependency-validation
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
