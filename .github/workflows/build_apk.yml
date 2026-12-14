@@ -40,6 +40,51 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org']
+
+          def rewriteCentral = { RepositoryHandler repos ->
+              repos.withType(MavenArtifactRepository).configureEach { r ->
+                  if (r.url?.host in centralHosts) {
+                      r.url = mirror
+                  }
+              }
+          }
+
+          def prependMirror = { RepositoryHandler repos ->
+              rewriteCentral(repos)
+              if (repos.findByName('CentralMirror') == null) {
+                  def m = repos.maven {
+                      name = 'CentralMirror'
+                      url = mirror
+                  }
+                  repos.remove(m)
+                  repos.addFirst(m)
+              }
+          }
+
+          settingsEvaluated { settings ->
+              def pluginRepos = settings.pluginManagement.repositories
+              def wasEmpty = pluginRepos.isEmpty()
+              prependMirror(pluginRepos)
+              if (wasEmpty) {
+                  pluginRepos.gradlePluginPortal()
+              }
+              if (!settings.dependencyResolutionManagement.repositories.isEmpty()) {
+                  prependMirror(settings.dependencyResolutionManagement.repositories)
+              }
+          }
+
+          allprojects {
+              prependMirror(buildscript.repositories)
+              rewriteCentral(repositories)
+          }
+          EOF
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -62,3 +107,4 @@ jobs:
         with:
           name: app-release-apk
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+          
